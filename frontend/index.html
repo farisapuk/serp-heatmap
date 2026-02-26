@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SERP Heatmap Tool</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    .rank-green  { background: #22c55e; color: white; }
+    .rank-yellow { background: #eab308; color: white; }
+    .rank-red    { background: #ef4444; color: white; }
+    .rank-gray   { background: #6b7280; color: white; }
+  </style>
+</head>
+<body class="bg-gray-950 text-gray-100 min-h-screen font-sans">
+
+<!-- Header -->
+<header class="bg-gray-900 border-b border-gray-800 px-6 py-4 flex items-center justify-between">
+  <div class="flex items-center gap-3">
+    <div class="w-8 h-8 bg-emerald-500 rounded-lg flex items-center justify-center text-lg font-bold">S</div>
+    <div>
+      <h1 class="text-lg font-bold text-white">SERP Heatmap Tool</h1>
+      <p class="text-xs text-gray-400">Local SEO ranking tracker powered by SerpAPI</p>
+    </div>
+  </div>
+  <button id="btnRunScan"
+    class="bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-semibold px-5 py-2 rounded-lg transition flex items-center gap-2"
+    onclick="runScan()">
+    <span id="scanIcon">&#9654;</span>
+    <span id="scanLabel">Run Scan</span>
+  </button>
+</header>
+
+<!-- Scan status banner -->
+<div id="scanBanner" class="hidden bg-blue-900 border-b border-blue-700 px-6 py-2 text-sm text-blue-200 flex items-center gap-2">
+  <svg class="animate-spin h-4 w-4 text-blue-300" fill="none" viewBox="0 0 24 24">
+    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"></path>
+  </svg>
+  Scan running in background — results will appear below when complete.
+</div>
+
+<div class="max-w-7xl mx-auto px-6 py-8 grid grid-cols-1 lg:grid-cols-3 gap-8">
+
+  <!-- LEFT: Keywords + Locations -->
+  <div class="lg:col-span-1 space-y-6">
+
+    <!-- Keywords card -->
+    <div class="bg-gray-900 rounded-xl border border-gray-800 p-5">
+      <h2 class="text-sm font-semibold text-gray-300 uppercase tracking-wider mb-4">Keywords</h2>
+      <div class="flex gap-2 mb-3">
+        <input id="kwInput" type="text" placeholder="e.g. moving company near me"
+          class="flex-1 bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-emerald-500"
+          onkeydown="if(event.key==='Enter') addKeyword()" />
+        <button onclick="addKeyword()"
+          class="bg-emerald-500 hover:bg-emerald-600 text-white px-3 py-2 rounded-lg text-sm font-semibold transition">
+          Add
+        </button>
+      </div>
+      <ul id="kwList" class="space-y-1 text-sm max-h-48 overflow-y-auto"></ul>
+      <!-- Example keywords note -->
+      <p class="text-xs text-gray-500 mt-3">Examples: "moving company near me", "plumber Chicago", "dentist 60601"</p>
+    </div>
+
+    <!-- Locations card -->
+    <div class="bg-gray-900 rounded-xl border border-gray-800 p-5">
+      <h2 class="text-sm font-semibold text-gray-300 uppercase tracking-wider mb-4">Locations</h2>
+      <div class="space-y-2 mb-3">
+        <input id="locName" type="text" placeholder="Label (e.g. Downtown Chicago)"
+          class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-emerald-500" />
+        <div class="flex gap-2">
+          <input id="locValue" type="text" placeholder="ZIP / City / GPS (lat,lng)"
+            class="flex-1 bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-emerald-500"
+            onkeydown="if(event.key==='Enter') addLocation()" />
+          <button onclick="addLocation()"
+            class="bg-blue-500 hover:bg-blue-600 text-white px-3 py-2 rounded-lg text-sm font-semibold transition">
+            Add
+          </button>
+        </div>
+      </div>
+      <ul id="locList" class="space-y-1 text-sm max-h-48 overflow-y-auto"></ul>
+      <p class="text-xs text-gray-500 mt-3">Examples: "60601", "Austin TX", "41.8827,-87.6233"</p>
+    </div>
+
+  </div>
+
+  <!-- RIGHT: Heatmap + Results -->
+  <div class="lg:col-span-2 space-y-6">
+
+    <!-- Heatmap viewer -->
+    <div class="bg-gray-900 rounded-xl border border-gray-800 p-5">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-sm font-semibold text-gray-300 uppercase tracking-wider">Heatmap</h2>
+        <div class="flex gap-2 items-center">
+          <select id="heatmapKwSelect"
+            class="bg-gray-800 border border-gray-700 rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:border-emerald-500">
+            <option value="">Select keyword...</option>
+          </select>
+          <button onclick="loadHeatmap()"
+            class="bg-gray-700 hover:bg-gray-600 text-white text-sm px-3 py-1.5 rounded-lg transition">
+            Load
+          </button>
+        </div>
+      </div>
+      <div id="heatmapContainer" class="flex items-center justify-center min-h-40 text-gray-500 text-sm">
+        Run a scan, then select a keyword to view its heatmap.
+      </div>
+
+      <!-- Legend -->
+      <div class="flex gap-4 mt-4 text-xs text-gray-400">
+        <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-emerald-500 inline-block"></span>Rank 1-3</span>
+        <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-yellow-500 inline-block"></span>Rank 4-10</span>
+        <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-red-500 inline-block"></span>Rank &gt;10</span>
+        <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-gray-500 inline-block"></span>Not ranking</span>
+      </div>
+    </div>
+
+    <!-- Rankings table -->
+    <div class="bg-gray-900 rounded-xl border border-gray-800 p-5">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-sm font-semibold text-gray-300 uppercase tracking-wider">Rankings</h2>
+        <button onclick="loadResults()"
+          class="text-xs text-gray-400 hover:text-white transition">Refresh</button>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="text-xs text-gray-500 uppercase border-b border-gray-800">
+              <th class="text-left pb-3 pr-4">Keyword</th>
+              <th class="text-left pb-3 pr-4">Location</th>
+              <th class="text-center pb-3 pr-4">Organic</th>
+              <th class="text-center pb-3 pr-4">Local Pack</th>
+              <th class="text-center pb-3 pr-4">Map Pack</th>
+              <th class="text-left pb-3">Checked</th>
+            </tr>
+          </thead>
+          <tbody id="resultsBody" class="divide-y divide-gray-800">
+            <tr><td colspan="6" class="py-6 text-center text-gray-500">No results yet — run a scan to get started.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+const API = '';
+
+// ── Rank badge helper ──────────────────────────────────────────────────────────
+function rankBadge(rank) {
+  if (rank === null || rank === undefined) return '<span class="rank-gray px-2 py-0.5 rounded text-xs font-bold">-</span>';
+  let cls = rank <= 3 ? 'rank-green' : rank <= 10 ? 'rank-yellow' : 'rank-red';
+  return `<span class="${cls} px-2 py-0.5 rounded text-xs font-bold">${rank}</span>`;
+}
+
+// ── Keywords ──────────────────────────────────────────────────────────────────
+async function loadKeywords() {
+  const res = await fetch(`${API}/api/keywords`);
+  const data = await res.json();
+  const ul = document.getElementById('kwList');
+  const sel = document.getElementById('heatmapKwSelect');
+
+  ul.innerHTML = data.map(k => `
+    <li class="flex items-center justify-between bg-gray-800 rounded-lg px-3 py-2">
+      <span class="text-white">${k.keyword}</span>
+      <button onclick="deleteKeyword(${k.id})" class="text-gray-500 hover:text-red-400 text-xs transition">&#x2715;</button>
+    </li>`).join('');
+
+  // Update heatmap dropdown
+  const current = sel.value;
+  sel.innerHTML = '<option value="">Select keyword...</option>' +
+    data.map(k => `<option value="${encodeURIComponent(k.keyword)}" ${k.keyword === current ? 'selected' : ''}>${k.keyword}</option>`).join('');
+}
+
+async function addKeyword() {
+  const input = document.getElementById('kwInput');
+  const kw = input.value.trim();
+  if (!kw) return;
+  await fetch(`${API}/api/keywords`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({keyword: kw})
+  });
+  input.value = '';
+  loadKeywords();
+}
+
+async function deleteKeyword(id) {
+  await fetch(`${API}/api/keywords/${id}`, {method: 'DELETE'});
+  loadKeywords();
+}
+
+// ── Locations ─────────────────────────────────────────────────────────────────
+async function loadLocations() {
+  const res = await fetch(`${API}/api/locations`);
+  const data = await res.json();
+  const ul = document.getElementById('locList');
+  ul.innerHTML = data.map(l => `
+    <li class="flex items-center justify-between bg-gray-800 rounded-lg px-3 py-2">
+      <div>
+        <span class="text-white">${l.name}</span>
+        <span class="text-gray-400 text-xs ml-2">${l.value}</span>
+      </div>
+      <button onclick="deleteLocation(${l.id})" class="text-gray-500 hover:text-red-400 text-xs transition">&#x2715;</button>
+    </li>`).join('');
+}
+
+async function addLocation() {
+  const name = document.getElementById('locName').value.trim();
+  const value = document.getElementById('locValue').value.trim();
+  if (!name || !value) return;
+  await fetch(`${API}/api/locations`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({name, value})
+  });
+  document.getElementById('locName').value = '';
+  document.getElementById('locValue').value = '';
+  loadLocations();
+}
+
+async function deleteLocation(id) {
+  await fetch(`${API}/api/locations/${id}`, {method: 'DELETE'});
+  loadLocations();
+}
+
+// ── Scan ──────────────────────────────────────────────────────────────────────
+async function runScan() {
+  const btn = document.getElementById('btnRunScan');
+  const label = document.getElementById('scanLabel');
+  const banner = document.getElementById('scanBanner');
+
+  btn.disabled = true;
+  label.textContent = 'Starting...';
+  await fetch(`${API}/api/run-scan`, {method: 'POST'});
+  label.textContent = 'Scanning...';
+  banner.classList.remove('hidden');
+
+  // Poll results every 5 seconds for 2 minutes
+  let attempts = 0;
+  const poll = setInterval(() => {
+    loadResults();
+    attempts++;
+    if (attempts >= 24) {
+      clearInterval(poll);
+      btn.disabled = false;
+      label.textContent = 'Run Scan';
+      banner.classList.add('hidden');
+    }
+  }, 5000);
+}
+
+// ── Results ───────────────────────────────────────────────────────────────────
+async function loadResults() {
+  const res = await fetch(`${API}/api/results`);
+  const data = await res.json();
+  const tbody = document.getElementById('resultsBody');
+
+  if (!data.length) {
+    tbody.innerHTML = '<tr><td colspan="6" class="py-6 text-center text-gray-500">No results yet — run a scan to get started.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = data.map(r => `
+    <tr class="hover:bg-gray-800 transition">
+      <td class="py-2.5 pr-4 text-white font-medium">${r.keyword}</td>
+      <td class="py-2.5 pr-4 text-gray-300">${r.location}</td>
+      <td class="py-2.5 pr-4 text-center">${rankBadge(r.organic_rank)}</td>
+      <td class="py-2.5 pr-4 text-center">${rankBadge(r.local_pack_rank)}</td>
+      <td class="py-2.5 pr-4 text-center">${rankBadge(r.map_pack_rank)}</td>
+      <td class="py-2.5 text-xs text-gray-500">${new Date(r.checked_at).toLocaleString()}</td>
+    </tr>`).join('');
+}
+
+// ── Heatmap ───────────────────────────────────────────────────────────────────
+function loadHeatmap() {
+  const sel = document.getElementById('heatmapKwSelect');
+  const keyword = sel.value;
+  if (!keyword) return;
+  const container = document.getElementById('heatmapContainer');
+  const ts = Date.now(); // cache buster
+  container.innerHTML = `<img src="/heatmap/${keyword}?t=${ts}" alt="Heatmap for ${decodeURIComponent(keyword)}"
+    class="max-w-full rounded-lg" onerror="this.parentElement.innerHTML='<p class=\\'text-gray-500 text-sm\\'>No heatmap yet — run a scan first.</p>'" />`;
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+loadKeywords();
+loadLocations();
+loadResults();
+</script>
+</body>
+</html>
